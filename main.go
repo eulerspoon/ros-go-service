@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// Структуры данных
 type Command struct {
 	ROSCommand  string  `json:"ros_command"`
 	Speed       float64 `json:"speed"`
@@ -24,7 +23,7 @@ type CalculateRequest struct {
 	RouteID     int       `json:"route_id"`
 	Commands    []Command `json:"commands"`
 	CallbackURL string    `json:"callback_url"`
-	Token       string    `json:"token"` // Токен для "авторизации"
+	Token       string    `json:"token"`
 }
 
 type CalculateResponse struct {
@@ -33,14 +32,12 @@ type CalculateResponse struct {
 	RouteID int    `json:"route_id"`
 }
 
-// Константы
 const (
 	ServerPort       = ":8080"
-	AuthToken        = "secret123"     // Должен совпадать с Django
-	CalculationDelay = 5 * time.Second // Задержка 5 секунд
+	AuthToken        = "secret123"
+	CalculationDelay = 5 * time.Second
 )
 
-// Функция вычисления позиции робота (аналогичная Python версии)
 func calculateRobotPosition(commands []Command) (x, y, angle float64) {
 	x, y, angle = 0.0, 0.0, 0.0
 
@@ -67,7 +64,6 @@ func calculateRobotPosition(commands []Command) (x, y, angle float64) {
 	return x, y, angle
 }
 
-// Вспомогательные функции
 func toRadians(degrees float64) float64 {
 	return degrees * math.Pi / 180
 }
@@ -81,22 +77,18 @@ func contains(s, substr string) bool {
 	return false
 }
 
-// Обработчик для вычисления
 func calculateHandler(w http.ResponseWriter, r *http.Request) {
-	// Проверяем метод
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	// Парсим JSON запрос
 	var req CalculateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, fmt.Sprintf("Invalid JSON: %v", err), http.StatusBadRequest)
 		return
 	}
 
-	// Проверяем токен (простая "авторизация")
 	if req.Token != AuthToken {
 		http.Error(w, "Unauthorized: invalid token", http.StatusUnauthorized)
 		return
@@ -105,24 +97,18 @@ func calculateHandler(w http.ResponseWriter, r *http.Request) {
 	log.Printf("Received calculation request for route %d with %d commands",
 		req.RouteID, len(req.Commands))
 
-	// Запускаем вычисление в горутине (асинхронно)
 	go func() {
-		// Имитируем задержку вычисления
 		time.Sleep(CalculationDelay)
 
-		// Вычисляем позицию
 		x, y, angle := calculateRobotPosition(req.Commands)
 
-		// Форматируем результат
 		result := fmt.Sprintf("X=%.2f, Y=%.2f, угол=%.1f°", x, y, angle)
 
 		log.Printf("Calculation completed for route %d: %s", req.RouteID, result)
 
-		// Отправляем результат обратно в Django
 		sendResultToDjango(req.CallbackURL, req.RouteID, result)
 	}()
 
-	// Немедленно отвечаем клиенту
 	response := CalculateResponse{
 		Status:  "processing",
 		RouteID: req.RouteID,
@@ -133,7 +119,6 @@ func calculateHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(response)
 }
 
-// Функция отправки результата в Django
 func sendResultToDjango(callbackURL string, routeID int, result string) {
 	data := map[string]interface{}{
 		"result":   result,
@@ -147,7 +132,6 @@ func sendResultToDjango(callbackURL string, routeID int, result string) {
 	log.Printf("URL: %s", callbackURL)
 	log.Printf("Data: %s", string(jsonData))
 
-	// Попробуй добавить заголовки Content-Type
 	req, err := http.NewRequest("POST", callbackURL, bytes.NewBuffer(jsonData))
 	if err != nil {
 		log.Printf("Error creating request: %v", err)
@@ -170,7 +154,6 @@ func sendResultToDjango(callbackURL string, routeID int, result string) {
 	log.Printf("Django response body: %s", string(body))
 }
 
-// Health check endpoint
 func healthHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
@@ -180,11 +163,9 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	// Настраиваем маршруты
 	http.HandleFunc("/calculate", calculateHandler)
 	http.HandleFunc("/health", healthHandler)
 
-	// Запускаем сервер
 	log.Printf("Go calculation service starting on port %s", ServerPort)
 	log.Printf("Auth token: %s", AuthToken)
 	log.Printf("Calculation delay: %v", CalculationDelay)
